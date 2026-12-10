@@ -8,14 +8,31 @@
   
 <script type="module">
 import init, * as bindings from './cadcraft-web-ec8c5d445912783.js';
-const wasm = await init({ module_or_path: './cadcraft-web-ec8c5d445912783_bg.wasm' });
-
-
-window.wasmBindings = bindings;
-
-
-dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
-
+// Wasm gốc 48MB vượt giới hạn upload web GitHub 25MB/file nên chia 3 phần,
+// tải song song rồi ghép lại thành ArrayBuffer trước khi khởi tạo.
+const PARTS = [
+  './cadcraft-web-ec8c5d445912783_bg.wasm.part0',
+  './cadcraft-web-ec8c5d445912783_bg.wasm.part1',
+  './cadcraft-web-ec8c5d445912783_bg.wasm.part2',
+];
+try {
+  const buffers = await Promise.all(PARTS.map(async (url) => {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(url + ' HTTP ' + res.status);
+    return res.arrayBuffer();
+  }));
+  const total = buffers.reduce((n, b) => n + b.byteLength, 0);
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const b of buffers) { bytes.set(new Uint8Array(b), offset); offset += b.byteLength; }
+  const wasm = await init({ module_or_path: bytes.buffer });
+  window.wasmBindings = bindings;
+  dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
+} catch (err) {
+  console.error(err);
+  const el = document.getElementById('cadcraft_loading');
+  if (el) el.innerHTML = 'Không tải được Đất Việt CAD: ' + err.message;
+}
 </script>
   <style>
     html, body { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #111111; }
@@ -23,7 +40,7 @@ dispatchEvent(new CustomEvent("TrunkApplicationStarted", {detail: {wasm}}));
     #cadcraft_loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
       color: #ffffff; font: 14px system-ui, sans-serif; pointer-events: none; }
   </style>
-<link rel="modulepreload" href="./cadcraft-web-ec8c5d445912783.js" crossorigin="anonymous" integrity="sha384-oOmBqWKzLILBmYRzca7Ut9SXFG17sjYxpym5w1gaDlKk2H6fD0NYb7NCVN+gJlEi"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"><link rel="preload" href="./cadcraft-web-ec8c5d445912783_bg.wasm" crossorigin="anonymous" integrity="sha384-7DmVzQ1iYEUnvCLTEcI3hiS4NPPfnseUkEirTNE5fScUH2kefnHAJo3NIuicEGcX" as="fetch" type="application/wasm"></head>
+<link rel="modulepreload" href="./cadcraft-web-ec8c5d445912783.js" crossorigin="anonymous" integrity="sha384-oOmBqWKzLILBmYRzca7Ut9SXFG17sjYxpym5w1gaDlKk2H6fD0NYb7NCVN+gJlEi"><link rel="modulepreload" href="./snippets/eframe-d31a8450ea12dfc1/inline0.js" crossorigin="anonymous" integrity="sha384-uPZQ72BwgZ4v7Km6+UIFbkDDlt7ShGEsAVEHVN/+wZSGFhItJZB83iKMFQXauTSs"></head>
 <body>
   <canvas id="cadcraft_canvas"></canvas>
   <div id="cadcraft_loading"><span style="background:#c8102e;color:#fff;font-weight:700;padding:10px 18px;border-radius:8px;font-size:22px">DV</span><br>Đang tải Đất Việt CAD&hellip;</div>
